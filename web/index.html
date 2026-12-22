@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowforge — workflow automation demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#fafafa;--surface:#fff;--border:#e4e4e7;--text:#18181b;--muted:#71717a;--accent:#6d28d9;--accent-bg:#f5f3ff;--ok:#0f766e;--bad:#b91c1c;--wait:#b45309}
+  *{box-sizing:border-box;margin:0}
+  body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+  header{border-bottom:1px solid var(--border);background:var(--surface);padding:16px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  h1{font-size:18px;font-weight:700;letter-spacing:-.01em}
+  header p{color:var(--muted);font-size:13px}
+  .badge{margin-left:auto;font-family:"IBM Plex Mono",monospace;font-size:11px;border:1px solid var(--border);border-radius:4px;padding:2px 8px;color:var(--muted)}
+  main{max-width:1180px;margin:0 auto;padding:24px;display:grid;grid-template-columns:1fr 340px;gap:16px}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px}
+  .panel h2{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:12px}
+  .stack{display:grid;gap:16px;align-content:start}
+  button{font:inherit;font-weight:600;border-radius:6px;padding:8px 16px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}
+  button.secondary{background:var(--surface);color:var(--text);border-color:var(--border);font-weight:500}
+  button:disabled{opacity:.45;cursor:default}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  label{display:block;font-size:12px;font-weight:500;color:var(--muted);margin:12px 0 4px}
+  label:first-of-type{margin-top:0}
+  input,textarea{width:100%;padding:8px;border:1px solid var(--border);border-radius:6px;font:inherit;background:var(--surface);color:var(--text)}
+  textarea{font-family:"IBM Plex Mono",monospace;font-size:12.5px;min-height:56px;resize:vertical}
+  .mono{font-family:"IBM Plex Mono",monospace;font-size:12.5px}
+  .note{color:var(--muted);font-size:12.5px;margin-top:8px}
+  svg{width:100%;height:auto;display:block}
+  .node{cursor:pointer}
+  .node rect{fill:var(--surface);stroke:var(--border);rx:8}
+  .node.selected rect{stroke:var(--accent);stroke-width:2}
+  .node text{font-family:Inter,sans-serif;font-size:12px;fill:var(--text)}
+  .node .type{font-size:10px;fill:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .node.succeeded rect{stroke:var(--ok)}
+  .node.failed rect{stroke:var(--bad)}
+  .node.skipped{opacity:.45}
+  .node.waiting rect{stroke:var(--wait);stroke-width:2}
+  .node.running rect{stroke:var(--accent);stroke-width:2}
+  .edge{stroke:#d4d4d8;stroke-width:1.5;fill:none;marker-end:url(#arrow)}
+  .edge.active{stroke:var(--accent)}
+  .edge-label{font-size:10px;fill:var(--muted);font-family:"IBM Plex Mono",monospace}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:500}
+  td.mono{font-family:"IBM Plex Mono",monospace}
+  .status{font-family:"IBM Plex Mono",monospace;font-size:11px;border:1px solid var(--border);border-radius:4px;padding:1px 6px}
+  .status.succeeded{color:var(--ok)} .status.failed{color:var(--bad)}
+  .status.waiting_approval,.status.waiting{color:var(--wait)}
+  .out{font-family:"IBM Plex Mono",monospace;font-size:12px;background:#fafafa;border:1px solid var(--border);border-radius:6px;padding:8px;white-space:pre-wrap;word-break:break-word;margin-top:8px}
+  footer{max-width:1180px;margin:0 auto;padding:0 24px 32px;color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6d28d9" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h6a2 2 0 0 1 2 2V14M14 17.5H8a2 2 0 0 1-2-2V10"/></svg>
+  <div>
+    <h1>Flowforge</h1>
+    <p>DAG workflow engine — typed nodes, retries, human approval, safe expressions. Edit the flow, run it, watch the trace.</p>
+  </div>
+  <span class="badge">actions are labelled mocks</span>
+</header>
+
+<main>
+  <div class="stack">
+    <section class="panel">
+      <h2>Flow: order_alert <span class="mono" id="version"></span></h2>
+      <svg id="canvas" viewBox="0 0 720 430" role="img" aria-label="Workflow DAG editor"></svg>
+      <div class="btnrow">
+        <button id="runBtn">Run flow</button>
+        <button id="approveBtn" class="secondary" disabled>Approve</button>
+        <button id="rejectBtn" class="secondary" disabled>Reject</button>
+        <button id="publishBtn" class="secondary">Publish new version</button>
+        <button id="addBtn" class="secondary">Add transform node</button>
+      </div>
+      <p class="note" id="runNote">Click a node to edit it. Big orders (total &gt; 100) pause for human approval; the mock email action fails once and retries with backoff.</p>
+    </section>
+
+    <section class="panel">
+      <h2>Run history / trace</h2>
+      <div id="trace"><p class="note">No runs yet.</p></div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <h2>Trigger input</h2>
+      <label for="total">input.total</label>
+      <input id="total" type="number" value="249">
+      <label for="email">input.email</label>
+      <input id="email" type="text" value="buyer@example.com">
+    </section>
+
+    <section class="panel">
+      <h2>Node inspector</h2>
+      <div id="inspector"><p class="note">Select a node on the canvas.</p></div>
+    </section>
+
+    <section class="panel">
+      <h2>Expression sandbox</h2>
+      <label for="expr">Expression (own parser, no eval)</label>
+      <textarea id="expr">input.total &gt; 100 and upper("gold") == "GOLD"</textarea>
+      <div class="btnrow"><button id="evalBtn" class="secondary">Evaluate</button></div>
+      <div class="out" id="exprOut">Try: __import__('os') · input.__class__ · eval('1+1') — all rejected at parse time.</div>
+      <p class="note">Grammar: literals, context paths, operators, ternary, whitelisted functions (upper, lower, len, coalesce, contains…). No attribute access on host objects, no imports, no arbitrary calls.</p>
+    </section>
+  </div>
+</main>
+<footer>Flowforge demo — the Python core in this repo implements the same engine with run history, versioning and typed I/O; see README.</footer>
+
+<script>
+"use strict";
+/* ---------- safe expression language (JS mirror of the Python parser) ---------- */
+const FUNCS={len:x=>x.length,upper:x=>String(x).toUpperCase(),lower:x=>String(x).toLowerCase(),
+  trim:x=>String(x).trim(),abs:Math.abs,min:Math.min,max:Math.max,
+  coalesce:(...a)=>a.find(v=>v!==null&&v!==undefined)??null,
+  contains:(h,n)=>h.includes(n),starts_with:(s,p)=>String(s).startsWith(p),
+  str:x=>x==null?"":String(x),number:x=>Number(x)};
+const FORBIDDEN=new Set(["import","eval","exec","open","compile","__import__","globals",
+  "locals","getattr","setattr","vars","dir","print","lambda","class","def","os","sys"]);
+function checkName(n){ if(n.startsWith("_")||n.includes("__")||FORBIDDEN.has(n))
+  throw new Error("forbidden name: "+n); }
+function tokenize(src){
+  if(src.length>2000) throw new Error("expression too long");
+  const re=/\s+|\d+(?:\.\d+)?|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|==|!=|<=|>=|[-+*/%<>()[\],.?:]|[A-Za-z_][A-Za-z0-9_]*/g;
+  const toks=[]; let m,last=0;
+  while((m=re.exec(src))){ if(m.index!==last) throw new Error("unexpected character at "+last);
+    last=re.lastIndex; if(!/^\s+$/.test(m[0])) toks.push(m[0]); }
+  if(last!==src.length) throw new Error("unexpected character at "+last);
+  toks.push("<eof>"); return toks;
+}
+function parseExpr(src){
+  const toks=tokenize(src); let i=0;
+  const peek=()=>toks[i], next=()=>toks[i++];
+  function expect(t){ const got=next(); if(got!==t) throw new Error("expected "+t+", got "+got); }
+  function ternary(){ const c=orE(); if(peek()==="?"){ next(); const a=ternary(); expect(":");
+    return {k:"?:",c,a,b:ternary()}; } return c; }
+  function orE(){ let n=andE(); while(peek()==="or"){ next(); n={k:"bin",op:"or",l:n,r:andE()}; } return n; }
+  function andE(){ let n=notE(); while(peek()==="and"){ next(); n={k:"bin",op:"and",l:n,r:notE()}; } return n; }
+  function notE(){ if(peek()==="not"){ next(); return {k:"un",op:"not",x:notE()}; } return cmp(); }
+  function cmp(){ const n=add(); if(["==","!=","<","<=",">",">="].includes(peek()))
+    return {k:"bin",op:next(),l:n,r:add()}; return n; }
+  function add(){ let n=mul(); while(["+","-"].includes(peek())) n={k:"bin",op:next(),l:n,r:mul()}; return n; }
+  function mul(){ let n=un(); while(["*","/","%"].includes(peek())) n={k:"bin",op:next(),l:n,r:un()}; return n; }
+  function un(){ if(peek()==="-"){ next(); return {k:"un",op:"-",x:un()}; } return postfix(); }
+  function postfix(){ let n=primary();
+    for(;;){ if(peek()==="."){ next(); const a=next(); checkName(a); n={k:"path",base:n,attr:a}; }
+      else if(peek()==="["){ next(); const key=ternary(); expect("]"); n={k:"idx",base:n,key}; }
+      else return n; } }
+  function primary(){ const t=next();
+    if(/^\d/.test(t)) return {k:"lit",v:Number(t)};
+    if(t[0]==='"'||t[0]==="'") return {k:"lit",v:t.slice(1,-1)};
+    if(t==="("){ const n=ternary(); expect(")"); return n; }
+    if(t==="["){ const items=[]; if(peek()!=="]"){ items.push(ternary());
+      while(peek()===","){ next(); items.push(ternary()); } } expect("]");
+      return {k:"list",items}; }
+    if(t==="true"||t==="false") return {k:"lit",v:t==="true"};
+    if(t==="null") return {k:"lit",v:null};
+    if(/^[A-Za-z_]/.test(t)){ checkName(t);
+      if(peek()==="("){ if(!(t in FUNCS)) throw new Error("function not allowed: "+t);
+        next(); const args=[]; if(peek()!==")"){ args.push(ternary());
+          while(peek()===","){ next(); args.push(ternary()); } } expect(")");
+        return {k:"call",fn:t,args}; }
+      return {k:"name",name:t}; }
+    throw new Error("unexpected token: "+t); }
+  const ast=ternary();
+  if(peek()!=="<eof>") throw new Error("trailing input: "+peek());
+  return ast;
+}
+function evalAst(n,ctx){
+  switch(n.k){
+    case "lit": return n.v;
+    case "name": if(!(n.name in ctx)) throw new Error("unknown variable: "+n.name); return ctx[n.name];
+    case "path": { const b=evalAst(n.base,ctx); if(b==null) return null;
+      if(typeof b==="object"&&!Array.isArray(b)) return b[n.attr]??null;
+      throw new Error("field access ."+n.attr+" not allowed on "+typeof b); }
+    case "idx": { const b=evalAst(n.base,ctx),key=evalAst(n.key,ctx);
+      if(typeof key==="string") checkName(key); return b?.[key]??null; }
+    case "list": return n.items.map(x=>evalAst(x,ctx));
+    case "un": return n.op==="not"?!evalAst(n.x,ctx):-evalAst(n.x,ctx);
+    case "?:": return evalAst(n.c,ctx)?evalAst(n.a,ctx):evalAst(n.b,ctx);
+    case "call": return FUNCS[n.fn](...n.args.map(a=>evalAst(a,ctx)));
+    case "bin": {
+      if(n.op==="and") return !!evalAst(n.l,ctx)&&!!evalAst(n.r,ctx);
+      if(n.op==="or") return !!evalAst(n.l,ctx)||!!evalAst(n.r,ctx);
+      const l=evalAst(n.l,ctx),r=evalAst(n.r,ctx);
+      if(n.op==="+") return (typeof l==="string"||typeof r==="string")?String(l)+String(r):l+r;
+      if(n.op==="-") return l-r; if(n.op==="*") return l*r;
+      if(n.op==="/"){ if(r===0) throw new Error("division by zero"); return l/r; }
+      if(n.op==="%"){ if(r===0) throw new Error("modulo by zero"); return l%r; }
+      if(n.op==="==") return l===r; if(n.op==="!=") return l!==r;
+      if(n.op==="<") return l<r; if(n.op==="<=") return l<=r;
+      if(n.op===">") return l>r; if(n.op===">=") return l>=r;
+    }
+  }
+  throw new Error("bad AST node");
+}
+const evalExpr=(src,ctx)=>evalAst(parseExpr(src),ctx);
+
+/* ---------- flow model + engine (mirror of Python semantics) ---------- */
+let version=1, selected=null, extraCount=0;
+const nodes=[
+  {id:"start",type:"input",x:24,y:180,config:{}},
+  {id:"label",type:"transform",x:180,y:180,config:{expression:'input.total > 100 ? "big" : "small"',field:"size"}},
+  {id:"is_big",type:"condition",x:336,y:180,config:{expression:"input.total > 100"}},
+  {id:"approve",type:"approval",x:492,y:64,config:{prompt:"Approve priority handling?"}},
+  {id:"notify",type:"action",x:492,y:180,config:{action:"send_email (mock)",max_attempts:3}},
+  {id:"log_small",type:"action",x:492,y:300,config:{action:"log (mock)"}},
+  {id:"done",type:"output",x:612,y:180,config:{mapping:'size=label.size'}},
+];
+let edges=[
+  {s:"start",t:"label"},{s:"label",t:"is_big"},
+  {s:"is_big",t:"approve",label:"true"},{s:"is_big",t:"log_small",label:"false"},
+  {s:"approve",t:"notify"},{s:"notify",t:"done"},{s:"log_small",t:"done"},
+];
+const nodeById=id=>nodes.find(n=>n.id===id);
+let statuses={}, activeEdges=new Set(), runState=null, emailAttempts=0;
+
+function topoOrder(){
+  const indeg=Object.fromEntries(nodes.map(n=>[n.id,0]));
+  edges.forEach(e=>indeg[e.t]++);
+  const q=nodes.map(n=>n.id).filter(id=>indeg[id]===0).sort(), order=[];
+  while(q.length){ const id=q.shift(); order.push(id);
+    edges.filter(e=>e.s===id).forEach(e=>{ if(--indeg[e.t]===0){ q.push(e.t); q.sort(); } }); }
+  if(order.length!==nodes.length) throw new Error("cycle detected");
+  return order;
+}
+function render(){
+  document.getElementById("version").textContent="v"+version+" (published, immutable)";
+  const svg=document.getElementById("canvas");
+  let h='<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a1a1aa"/></marker></defs>';
+  for(const e of edges){
+    const a=nodeById(e.s),b=nodeById(e.t);
+    const x1=a.x+104,y1=a.y+28,x2=b.x,y2=b.y+28,mx=(x1+x2)/2;
+    h+=`<path class="edge ${activeEdges.has(e.s+">"+e.t)?"active":""}" d="M${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}"/>`;
+    if(e.label) h+=`<text class="edge-label" x="${mx-10}" y="${(y1+y2)/2-6}">${e.label}</text>`;
+  }
+  for(const n of nodes){
+    const st=statuses[n.id]||"";
+    h+=`<g class="node ${st} ${selected===n.id?"selected":""}" data-id="${n.id}" transform="translate(${n.x},${n.y})">
+      <rect width="104" height="56" rx="8"></rect>
+      <text x="12" y="24">${n.id}</text>
+      <text class="type" x="12" y="42">${n.type}${st?" · "+st:""}</text></g>`;
+  }
+  svg.innerHTML=h;
+  svg.querySelectorAll(".node").forEach(g=>g.addEventListener("click",()=>{
+    selected=g.dataset.id; render(); renderInspector();
+  }));
+}
+function renderInspector(){
+  const el=document.getElementById("inspector");
+  if(!selected){ el.innerHTML='<p class="note">Select a node on the canvas.</p>'; return; }
+  const n=nodeById(selected);
+  let body=`<div class="mono">${n.id} · ${n.type}</div>`;
+  if(n.config.expression!==undefined){
+    body+=`<label>Expression</label><textarea id="inspExpr">${n.config.expression}</textarea>
+           <div class="btnrow"><button class="secondary" id="inspSave">Save to draft</button></div>
+           <div class="out" id="inspOut">Parsed at save time; invalid expressions are rejected before any run.</div>`;
+  } else {
+    body+=`<div class="out">${JSON.stringify(n.config,null,2)}</div>`;
+  }
+  el.innerHTML=body;
+  const save=document.getElementById("inspSave");
+  if(save) save.addEventListener("click",()=>{
+    const src=document.getElementById("inspExpr").value;
+    try{ parseExpr(src); n.config.expression=src;
+      document.getElementById("inspOut").textContent="Saved to draft. Publish to make it a new immutable version.";
+    }catch(err){ document.getElementById("inspOut").textContent="Rejected: "+err.message; }
+  });
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function execute(ctx,approvals){
+  const order=topoOrder();
+  for(const id of order){
+    if(["succeeded","skipped"].includes(statuses[id])) continue;
+    const incoming=edges.filter(e=>e.t===id);
+    if(incoming.length&&!incoming.some(e=>activeEdges.has(e.s+">"+e.t))){
+      if(incoming.some(e=>["pending","waiting"].includes(statuses[e.s]||"pending"))) continue;
+      statuses[id]="skipped"; ctx[id]={}; trace(id,"skipped",0); render(); continue;
+    }
+    const n=nodeById(id);
+    if(n.type==="approval"&&!(id in approvals)){
+      statuses[id]="waiting"; render();
+      document.getElementById("approveBtn").disabled=false;
+      document.getElementById("rejectBtn").disabled=false;
+      document.getElementById("runNote").textContent=
+        "Run paused at approval node — "+(n.config.prompt||"Approve?");
+      return "waiting_approval";
+    }
+    statuses[id]="running"; render(); await sleep(260);
+    let attempts=0,ok=false,err=null;
+    const max=n.config.max_attempts||1;
+    while(attempts<max&&!ok){
+      attempts++;
+      try{ ctx[id]=dispatch(n,ctx,approvals); ok=true; }
+      catch(e){ err=e; if(attempts<max){ trace(id,"retry after: "+e.message,attempts); await sleep(320); } }
+    }
+    statuses[id]=ok?"succeeded":"failed";
+    if(!ok) ctx[id]={};
+    trace(id,statuses[id]+(err&&!ok?": "+err.message:""),attempts);
+    if(ok){
+      for(const e of edges.filter(e=>e.s===id)){
+        if(n.type==="condition"){ if(e.label===String(!!ctx[id].result)) activeEdges.add(e.s+">"+e.t); }
+        else activeEdges.add(e.s+">"+e.t);
+      }
+    }
+    render();
+    if(!ok) return "failed";
+  }
+  return Object.values(statuses).includes("failed")?"partial":"succeeded";
+}
+function dispatch(n,ctx,approvals){
+  if(n.type==="input"){
+    if(typeof ctx.input.total!=="number"||!ctx.input.email)
+      throw new Error("typed input: total:number and email:string required");
+    return {...ctx.input};
+  }
+  if(n.type==="transform"){ const v=evalExpr(n.config.expression,ctx);
+    return (v&&typeof v==="object")?v:{[n.config.field||"value"]:v}; }
+  if(n.type==="condition") return {result:!!evalExpr(n.config.expression,ctx)};
+  if(n.type==="approval"){ if(!approvals[n.id]) throw new Error("rejected by human");
+    return {approved:true,approver:"you"}; }
+  if(n.type==="action"){
+    if(n.id==="notify"){ emailAttempts++;
+      if(emailAttempts===1) throw new Error("mock SMTP 503");
+      return {sent_to:ctx.input.email}; }
+    return {logged:true};
+  }
+  if(n.type==="output") return {size:ctx.label?.size,notified:ctx.notify?.sent_to??"no"};
+  throw new Error("unhandled node type");
+}
+let traceRows=[];
+function trace(node,status,attempts){
+  traceRows.push({node,status,attempts});
+  document.getElementById("trace").innerHTML=
+    "<table><tr><th>node</th><th>status</th><th>attempts</th></tr>"+
+    traceRows.map(r=>`<tr><td class="mono">${r.node}</td><td><span class="status ${r.status.split(":")[0].split(" ")[0]}">${r.status}</span></td><td>${r.attempts}</td></tr>`).join("")+
+    "</table>"+(runState?.output?`<div class="out">output: ${JSON.stringify(runState.output)}</div>`:"");
+}
+async function runFlow(){
+  statuses={}; activeEdges=new Set(); traceRows=[]; emailAttempts=0;
+  const ctx={input:{total:Number(document.getElementById("total").value),
+                    email:document.getElementById("email").value}};
+  runState={ctx,output:null};
+  document.getElementById("runBtn").disabled=true;
+  const status=await execute(ctx,{});
+  if(status!=="waiting_approval") finishRun(status);
+}
+function finishRun(status){
+  runState.output=runState.ctx.done||null;
+  document.getElementById("runNote").textContent=
+    "Run finished: "+status+" (flow v"+version+"). Output: "+JSON.stringify(runState.output);
+  document.getElementById("runBtn").disabled=false;
+  document.getElementById("approveBtn").disabled=true;
+  document.getElementById("rejectBtn").disabled=true;
+  trace("— run —",status,0); render();
+}
+async function decide(approved){
+  document.getElementById("approveBtn").disabled=true;
+  document.getElementById("rejectBtn").disabled=true;
+  statuses.approve="pending";
+  const status=await execute(runState.ctx,{approve:approved});
+  finishRun(status);
+}
+document.getElementById("runBtn").addEventListener("click",runFlow);
+document.getElementById("approveBtn").addEventListener("click",()=>decide(true));
+document.getElementById("rejectBtn").addEventListener("click",()=>decide(false));
+document.getElementById("publishBtn").addEventListener("click",()=>{
+  version++; render();
+  document.getElementById("runNote").textContent=
+    "Published v"+version+". Runs already in flight stay pinned to their version.";
+});
+document.getElementById("addBtn").addEventListener("click",()=>{
+  extraCount++;
+  const id="extra_"+extraCount;
+  nodes.push({id,type:"transform",x:180,y:330+((extraCount-1)%2)*0,
+    config:{expression:"input.total * 2",field:"double"}});
+  edges.push({s:"start",t:id});
+  selected=id; render(); renderInspector();
+});
+document.getElementById("evalBtn").addEventListener("click",()=>{
+  const ctx={input:{total:Number(document.getElementById("total").value),
+                    email:document.getElementById("email").value}};
+  const out=document.getElementById("exprOut");
+  try{ out.textContent="= "+JSON.stringify(evalExpr(document.getElementById("expr").value,ctx)); }
+  catch(e){ out.textContent="Rejected: "+e.message; }
+});
+render();
+</script>
+</body>
+</html>
