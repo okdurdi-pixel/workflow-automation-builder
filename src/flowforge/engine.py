@@ -25,10 +25,11 @@ from __future__ import annotations
 import random
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
-from .expressions import ExpressionError, evaluate_source, parse
+from .expressions import evaluate_source, parse
 
 NODE_TYPES = ("input", "transform", "condition", "action", "approval", "output")
 FIELD_TYPES = ("string", "number", "boolean", "object", "array", "any")
